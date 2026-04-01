@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>肌トラブル原因候補チェッカー（MVP）</title>
+  <style>
+    :root { --max: 720px; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+      margin: 0;
+      background: #fafafa;
+      color: #111;
+    }
+    .wrap {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    h2 { font-size: 18px; margin: 16px 0 8px; }
+    h3 { font-size: 16px; margin: 0 0 6px; }
+    p { margin: 8px 0; line-height: 1.6; }
+    ul { margin: 8px 0 0 18px; padding: 0; }
+    li { margin: 4px 0; line-height: 1.5; }
+    .muted { color: #555; font-size: 13px; }
+    .warn {
+      background: #fff3cd;
+      border: 1px solid #ffeeba;
+      padding: 10px;
+      border-radius: 10px;
+      margin-top: 12px;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid #ddd;
+      background: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn.primary {
+      background: #111;
+      color: #fff;
+      border-color: #111;
+    }
+    .btn:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+    }
+    .opt {
+      width: 100%;
+      text-align: left;
+      border: 1px solid #e5e5e5;
+      border-radius: 12px;
+      padding: 14px;
+      background: #fff;
+      cursor: pointer;
+      min-height: 56px;
+      transition: .15s ease;
+      font-size: 15px;
+    }
+    .opt:hover { border-color: #bbb; }
+    .opt.selected {
+      border-color: #111;
+      box-shadow: 0 0 0 2px rgba(0,0,0,.08);
+    }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    .progress { font-weight: 700; }
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border: 1px solid #ddd;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .cause {
+      border: 1px solid #eee;
+      border-radius: 12px;
+      padding: 12px;
+      background: #fff;
+    }
+    .cause .title {
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .cause .prio {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 8px;
+    }
+    .sep { height: 12px; }
+    @media (min-width: 720px) {
+      h1 { font-size: 24px; }
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="app" class="card"></div>
+    <p class="muted" style="margin-top:12px;">
+      MVPデモ：端末内で動作（サーバ送信なし）。医療診断ではありません。
+    </p>
+  </div>
+
+  <script>
+    const QUESTIONS = [
+      {
+        id: "q1",
+        text: "ここ最近の睡眠時間は？",
+        options: [
+          { value: "short", label: "5時間未満が多い" },
+          { value: "mid", label: "5〜6時間くらい" },
+          { value: "good", label: "6〜7時間以上とれている" }
+        ]
+      },
+      {
+        id: "q2",
+        text: "食事や間食のバランスは？",
+        options: [
+          { value: "poor", label: "甘いもの・脂っこいもの・夜食が多い" },
+          { value: "mid", label: "やや乱れがち" },
+          { value: "good", label: "比較的整っている" }
+        ]
+      },
+      {
+        id: "q3",
+        text: "ストレスの強さは？",
+        options: [
+          { value: "high", label: "かなり強い" },
+          { value: "mid", label: "ややある" },
+          { value: "low", label: "少なめ" }
+        ]
+      },
+      {
+        id: "q4",
+        text: "洗顔やクレンジングの感じは？",
+        options: [
+          { value: "strong", label: "回数が多い・こすりがち" },
+          { value: "mid", label: "普通くらい" },
+          { value: "gentle", label: "やさしくできている" }
+        ]
+      },
+      {
+        id: "q5",
+        text: "肌の乾燥感は？",
+        options: [
+          { value: "dry", label: "かなり乾燥しやすい" },
+          { value: "mid", label: "少し乾燥する" },
+          { value: "ok", label: "あまり乾燥しない" }
+        ]
+      },
+      {
+        id: "q6",
+        text: "気になる部位は？",
+        options: [
+          { value: "tzone", label: "おでこ・鼻まわり" },
+          { value: "jaw", label: "フェイスライン・あご" },
+          { value: "cheek", label: "頬・口まわり" }
+        ]
+      },
+      {
+        id: "q7",
+        text: "日焼け止めやベースメイクは？",
+        options: [
+          { value: "often", label: "ほぼ毎日使う" },
+          { value: "sometimes", label: "たまに使う" },
+          { value: "rare", label: "あまり使わない" }
+        ]
+      }
+    ];
+
+    const CAUSES = [
+      {
+        id: "A",
+        title: "睡眠・生活リズム",
+        tieRank: 3,
+        why: (ctx) => `睡眠が「${ctx.q1Label}」だったため、生活リズムが肌に影響している可能性があります。`,
+        advice: [
+          "今夜は就寝時刻を固定する",
+          "まずは6〜7時間を目安に調整する",
+          "朝に光を浴びる習慣をつける"
+        ]
+      },
+      {
+        id: "B",
+        title: "ストレス負荷",
+        tieRank: 4,
+        why: (ctx) => `ストレスが「${ctx.q3Label}」だったため、負荷が続いている可能性があります。`,
+        advice: [
+          "生活リズムを1つだけ整える",
+          "肌をいじらないことを優先する",
+          "5分の散歩やストレッチから始める"
+        ]
+      },
+      {
+        id: "C",
+        title: "食事・間食の偏り",
+        tieRank: 5,
+        why: (ctx) => `食事や間食が「${ctx.q2Label}」だったため、見直しが有効かもしれません。`,
+        advice: [
+          "間食回数を1つ減らしてみる",
+          "夜食は時間を早めるか量を減らす",
+          "水分・野菜・たんぱく質を足す意識にする"
+        ]
+      },
+      {
+        id: "D",
+        title: "洗顔・摩擦が強い",
+        tieRank: 1,
+        why: (ctx) => `洗顔やクレンジングが「${ctx.q4Label}」だったため、刺激が増えている可能性があります。`,
+        advice: [
+          "泡でやさしく洗ってこすらない",
+          "洗顔回数は増やしすぎない",
+          "洗顔後は保湿もセットで行う"
+        ]
+      },
+      {
+        id: "E",
+        title: "落とし残しの可能性",
+        tieRank: 6,
+        why: (ctx) => `日焼け止めやベースメイクが「${ctx.q7Label}」だったため、落とし残し対策が必要かもしれません。`,
+        advice: [
+          "メイク日はクレンジング手順を固定する",
+          "落とした後は保湿まで行う",
+          "肌負担の少ない落とし方に統一する"
+        ]
+      },
+      {
+        id: "F",
+        title: "乾燥・保湿不足",
+        tieRank: 2,
+        why: (ctx) => `肌の乾燥感が「${ctx.q5Label}」だったため、保湿の優先度が高い可能性があります。`,
+        advice: [
+          "洗顔後は早めに保湿する",
+          "刺激の強いケアは一旦減らす",
+          "毎日続けやすい保湿手順を作る"
+        ]
+      },
+      {
+        id: "G",
+        title: "皮脂バランスの乱れ",
+        tieRank: 7,
+        why: () => `部位や肌感の回答から、皮脂バランスの影響が大きいかもしれません。`,
+        advice: [
+          "洗いすぎず、触りすぎない",
+          "テカリがあっても保湿をゼロにしない",
+          "続く場合は皮膚科での相談も検討する"
+        ]
+      }
+    ];
+
+    let current = 0;
+    const answers = {};
+
+    const app = document.getElementById("app");
+
+    function getLabel(questionId, value) {
+      const q = QUESTIONS.find(x => x.id === questionId);
+      const opt = q.options.find(o => o.value === value);
+      return opt ? opt.label : "";
+    }
+
+    function scoreAnswers() {
+      const score = {
+        A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0
+      };
+
+      if (answers.q1 === "short") score.A += 3;
+      if (answers.q1 === "mid") score.A += 1;
+
+      if (answers.q2 === "poor") score.C += 3;
+      if (answers.q2 === "mid") score.C += 1;
+
+      if (answers.q3 === "high") score.B += 3;
+      if (answers.q3 === "mid") score.B += 1;
+
+      if (answers.q4 === "strong") score.D += 3;
+      if (answers.q4 === "mid") score.D += 1;
+
+      if (answers.q5 === "dry") score.F += 3;
+      if (answers.q5 === "mid") score.F += 1;
+
+      if (answers.q6 === "tzone") score.G += 2;
+      if (answers.q6 === "jaw") {
+        score.B += 1;
+        score.A += 1;
+      }
+      if (answers.q6 === "cheek") {
+        score.F += 1;
+        score.D += 1;
+      }
+
+      if (answers.q7 === "often") score.E += 2;
+      if (answers.q7 === "sometimes") score.E += 1;
+
+      return score;
+    }
+
+    function getTop3() {
+      const ctx = {};
+      Object.keys(answers).forEach(key => {
+        ctx[key] = answers[key];
+        ctx[key + "Label"] = getLabel(key, answers[key]);
+      });
+
+      const score = scoreAnswers();
+
+      return CAUSES
+        .map(c => ({ ...c, score: score[c.id], ctx }))
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.tieRank - b.tieRank;
+        })
+        .slice(0, 3);
+    }
+
+    function renderStart() {
+      app.innerHTML = `
+        <h1>肌トラブル原因候補チェッカー</h1>
+        <p>
+          7つの質問に答えると、今の肌悩みに関係しそうな原因候補を3つ表示します。
+        </p>
+        <div class="warn">
+          このツールはセルフチェック補助です。医療診断ではありません。
+          強い痛み・悪化・長引く症状がある場合は医療機関へ相談してください。
+        </div>
+        <div class="sep"></div>
+        <button class="btn primary" id="startBtn">はじめる</button>
+      `;
+      document.getElementById("startBtn").onclick = () => {
+        current = 0;
+        renderQuestion();
+      };
+    }
+
+    function renderQuestion() {
+      const q = QUESTIONS[current];
+      const selected = answers[q.id];
+
+      app.innerHTML = `
+        <div class="row">
+          <div class="progress">質問 ${current + 1} / ${QUESTIONS.length}</div>
+          <div class="tag">MVPデモ</div>
+        </div>
+        <h2>${q.text}</h2>
+        <div class="stack" id="options"></div>
+        <div class="sep"></div>
+        <div class="row">
+          <button class="btn" id="backBtn" ${current === 0 ? "disabled" : ""}>戻る</button>
+          <button class="btn primary" id="nextBtn" ${selected ? "" : "disabled"}>
+            ${current === QUESTIONS.length - 1 ? "結果を見る" : "次へ"}
+          </button>
+        </div>
+      `;
+
+      const optionsEl = document.getElementById("options");
+      q.options.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.className = "opt" + (selected === opt.value ? " selected" : "");
+        btn.textContent = opt.label;
+        btn.onclick = () => {
+          answers[q.id] = opt.value;
+          renderQuestion();
+        };
+        optionsEl.appendChild(btn);
+      });
+
+      document.getElementById("backBtn").onclick = () => {
+        if (current > 0) {
+          current--;
+          renderQuestion();
+        }
+      };
+
+      document.getElementById("nextBtn").onclick = () => {
+        if (!answers[q.id]) return;
+        if (current < QUESTIONS.length - 1) {
+          current++;
+          renderQuestion();
+        } else {
+          renderResult();
+        }
+      };
+    }
+
+    function renderResult() {
+      const top3 = getTop3();
+
+      const causeHtml = top3.map((c, i) => `
+        <div class="cause">
+          <div class="title">${i + 1}. ${c.title}</div>
+          <div class="prio">優先度：${i + 1}位 / スコア ${c.score}</div>
+          <p>${c.why(c.ctx)}</p>
+          <ul>
+            ${c.advice.map(a => `<li>${a}</li>`).join("")}
+          </ul>
+        </div>
+      `).join("");
+
+      app.innerHTML = `
+        <h1>チェック結果</h1>
+        <p>回答内容から、今の肌悩みに関係しそうな原因候補を3つ表示しています。</p>
+
+        <div class="grid">
+          ${causeHtml}
+        </div>
+
+        <div class="warn">
+          注意：この結果はセルフチェック補助です。原因を断定するものではありません。
+          症状が強い・長く続く・不安が大きい場合は、皮膚科など専門機関への相談を検討してください。
+        </div>
+
+        <div class="sep"></div>
+        <div class="row">
+          <button class="btn" id="retryBtn">もう一度やる</button>
+        </div>
+      `;
+
+      document.getElementById("retryBtn").onclick = () => {
+        Object.keys(answers).forEach(k => delete answers[k]);
+        current = 0;
+        renderStart();
+      };
+    }
+
+    renderStart();
+  </script>
+</body>
+</html>
